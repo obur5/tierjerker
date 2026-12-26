@@ -1,8 +1,8 @@
 {
   "name": "Tier Jerker (preview)",
   "slug": "tierjerker",
-  "version": "0.1.0",
-  "description": "Separate local sensor history with optional verified NAS offload and CSV access.",
+  "version": "0.2.0",
+  "description": "Local sensor history with verified filesystem or PostgreSQL archival and CSV export.",
   "arch": [
     "aarch64",
     "amd64"
@@ -22,7 +22,14 @@
     "backfill_days": 1,
     "archive_mount": "",
     "archive_id": "",
-    "expire_days": 89
+    "expire_days": 89,
+    "backend": "auto",
+    "pg_hosts": "",
+    "pg_port": 5432,
+    "pg_user": "tierjerker",
+    "pg_database": "tierjerker",
+    "pg_password": "",
+    "pg_ca_base64": ""
   },
   "schema": {
     "sensors": [
@@ -32,7 +39,14 @@
     "backfill_days": "int(0,60)",
     "archive_mount": "str?",
     "archive_id": "str?",
-    "expire_days": "int(2,89)"
+    "expire_days": "int(2,89)",
+    "backend": "list(auto|local|filesystem|postgresql)",
+    "pg_hosts": "str?",
+    "pg_port": "port",
+    "pg_user": "str",
+    "pg_database": "str",
+    "pg_password": "password?",
+    "pg_ca_base64": "str?"
   },
   "url": "https://github.com/obur5/tierjerker"
 }

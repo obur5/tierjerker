@@ -1,13 +1,9 @@
-"""Local index + immutable, content-addressed gzip batches on a dedicated share."""
+"""Hot SQLite cache and backend-independent batch journal."""
 
-import gzip
 import hashlib
-import json
-import os
-import re
 import sqlite3
-import tempfile
-from pathlib import Path
+
+from adapters import encode
 
 DAY = 86400 * 1000000
 
@@ -22,6 +18,7 @@ def connect(path):
     CREATE INDEX IF NOT EXISTS age ON samples(ts);
     CREATE TABLE IF NOT EXISTS batches(
       digest TEXT PRIMARY KEY, origin TEXT, first INTEGER, last INTEGER, n INTEGER);
+    CREATE TABLE IF NOT EXISTS routes(digest TEXT PRIMARY KEY, backend TEXT NOT NULL);
     """)
     return db
 
@@ -31,38 +28,7 @@ def insert(db, rows):
         db.executemany("INSERT OR IGNORE INTO samples VALUES(?,?,?)", rows)
 
 
-def archive_dir(mount, origin):
-    if not re.fullmatch("[A-Za-z0-9_-]{1,64}", mount or ""):
-        raise ValueError("Dedicated media mount required")
-    if not re.fullmatch("[a-f0-9]{32}", origin or ""):
-        raise ValueError("Invalid archive id")
-    path = Path("/media") / mount
-    if path.is_symlink() or not path.is_mount():
-        raise OSError("NAS mount unavailable")
-    marker = path / ".equipment-history"
-    if marker.is_symlink() or marker.read_text().strip() != origin:
-        raise OSError("Wrong NAS volume")
-    return path
-
-
-def filename(root, digest):
-    if not re.fullmatch("[a-f0-9]{64}", digest):
-        raise ValueError("Invalid batch")
-    return root / ("equipment-" + digest + ".json.gz")
-
-
-def read_batch(root, digest):
-    path = filename(root, digest)
-    if path.is_symlink():
-        raise OSError("Unexpected link")
-    with gzip.open(path, "rb") as f:
-        raw = f.read(4_000_001)
-    if len(raw) > 4_000_000 or hashlib.sha256(raw).hexdigest() != digest:
-        raise OSError("Archive verification failed")
-    return json.loads(raw)
-
-
-def move(db, root, origin, before, hook=None):
+def move(db, adapter, origin, before, hook=None):
     rows = db.execute(
         """SELECT * FROM samples WHERE ts<?
         ORDER BY ts,entity LIMIT 4000""",
@@ -70,25 +36,14 @@ def move(db, root, origin, before, hook=None):
     ).fetchall()
     if not rows:
         return 0
-    raw = json.dumps([origin, rows], separators=(",", ":")).encode()
-    digest = hashlib.sha256(raw).hexdigest()
-    final = filename(root, digest)
-    if not final.exists():
-        with tempfile.NamedTemporaryFile(dir=root, delete=False) as f:
-            temp = Path(f.name)
-            try:
-                f.write(gzip.compress(raw, mtime=0))
-                f.flush()
-                os.fsync(f.fileno())
-            except BaseException:
-                temp.unlink(missing_ok=True)
-                raise
-        try:
-            os.replace(temp, final)
-        finally:
-            temp.unlink(missing_ok=True)
-    if read_batch(root, digest)[0] != origin:
-        raise OSError("Wrong archive")
+    digest = hashlib.sha256(encode(origin, rows)).hexdigest()
+    prior = db.execute(CATALOG + "WHERE b.digest=?", (digest,)).fetchone()
+    if prior and prior[2] != adapter.name:
+        # The exact batch was backfilled after a backend switch. Keep local
+        # rows until the caller can verify the original destination.
+        raise ValueError("Batch already belongs to another backend")
+    adapter.write(origin, digest, rows)
+    verified(adapter, origin, digest)
     if hook:
         hook()
     with db:
@@ -96,20 +51,38 @@ def move(db, root, origin, before, hook=None):
             "INSERT OR IGNORE INTO batches VALUES(?,?,?,?,?)",
             (digest, origin, rows[0][1], rows[-1][1], len(rows)),
         )
+        db.execute("INSERT OR IGNORE INTO routes VALUES(?,?)", (digest, adapter.name))
         return db.executemany(
             "DELETE FROM samples WHERE entity=? AND ts=? AND value=?", rows
         ).rowcount
 
 
-def expire(db, root, origin, cutoff):
-    # Delete only this installation's indexed, fully expired, verified files.
-    for (digest,) in db.execute(
-        "SELECT digest FROM batches WHERE origin=? AND last<?", (origin, cutoff)
+def verified(adapter, origin, digest):
+    rows = adapter.read(origin, digest)
+    if hashlib.sha256(encode(origin, rows)).hexdigest() != digest:
+        raise OSError("Archive contents differ")
+    return rows
+
+
+CATALOG = """SELECT b.digest,b.origin,COALESCE(r.backend,'filesystem')
+FROM batches b LEFT JOIN routes r USING(digest) """
+
+
+def expire(db, resolve, cutoff):
+    for digest, origin, name in db.execute(
+        CATALOG + "WHERE last<?", (cutoff,)
     ).fetchall():
-        read_batch(root, digest)
-        filename(root, digest).unlink()
+        adapter = resolve(name, origin)
+        try:
+            verified(adapter, origin, digest)
+        except FileNotFoundError:
+            # A crash after unlink can leave an already expired entry.
+            pass
+        else:
+            adapter.remove(origin, digest)
         with db:
             db.execute("DELETE FROM batches WHERE digest=?", (digest,))
+            db.execute("DELETE FROM routes WHERE digest=?", (digest,))
 
 
 def history(db, resolve, entity, start, end):
@@ -122,15 +95,13 @@ def history(db, resolve, entity, start, end):
             )
         )
         batches = db.execute(
-            "SELECT digest,origin FROM batches WHERE first<? AND last>=?", (end, start)
+            CATALOG + "WHERE first<? AND last>=?", (end, start)
         ).fetchall()
     finally:
         db.rollback()
-    for digest, origin in batches:
+    for digest, origin, name in batches:
         try:
-            owner, samples = read_batch(resolve(origin), digest)
-            if owner != origin:
-                raise ValueError("Wrong archive")
+            samples = verified(resolve(name, origin), origin, digest)
             for key, ts, value in samples:
                 if key == entity and start <= ts < end:
                     rows.setdefault(ts, value)

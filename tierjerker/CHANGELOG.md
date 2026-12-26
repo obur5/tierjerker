@@ -1,0 +1,10 @@
+## 0.2.0
+
+- Add PostgreSQL with mandatory verified TLS and writable-host selection.
+- Route reads and expiration by batch, including v0.1 filesystem batches.
+- Verify committed rows before retirement and preserve local data on failure.
+- Keep the existing 89-day maximum and independent history model.
+
+## 0.1.0
+
+- Initial local cache, filesystem archive and CSV export.

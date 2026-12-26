@@ -14,3 +14,25 @@ jobs:
           python-version: "3.13"
       - run: python -m compileall -q tierjerker
       - run: python -m unittest discover -s tierjerker -v
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      TEST_PG_DSN: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install 'psycopg[binary]>=3.1,<4'
+      - run: psql "$TEST_PG_DSN" -v ON_ERROR_STOP=1 -f tierjerker/schema.sql
+      - run: python -m unittest discover -s tierjerker -v

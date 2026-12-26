@@ -1,4 +1,4 @@
-"""Supervisor-only app. No Recorder credentials, SQL access or write calls."""
+"""Supervisor-only app. Only the separate PostgreSQL archive accepts SQL writes."""
 
 import asyncio
 import datetime as dt
@@ -11,6 +11,7 @@ from contextlib import closing
 from pathlib import Path
 
 import store
+from adapters import adapters, selected
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
 
 DB = "/data/history.db"
@@ -104,20 +105,29 @@ async def backfill(client, token, db, ids, days):
 def maintain(options):
     with closing(store.connect(DB)) as db:
         ts = now()
-        if not options.get("archive_mount"):
+        backend = selected(options)
+        if backend == "local":
+            if db.execute("SELECT 1 FROM batches LIMIT 1").fetchone():
+                raise ValueError("Existing archive needs a backend")
             with db:
                 db.execute(
                     "DELETE FROM samples WHERE ts<?",
                     (ts - options["local_days"] * store.DAY,),
                 )
             return "local rolling cache only"
-        origin = options["archive_id"]
-        root = store.archive_dir(options["archive_mount"], origin)
-        store.expire(db, root, origin, ts - options["expire_days"] * store.DAY)
-        for _ in range(32):
-            if not store.move(db, root, origin, ts - options["local_days"] * store.DAY):
-                break
-        return "verified mount"
+        with adapters(options) as resolve:
+            origin = options.get("archive_id")
+            adapter = resolve(backend, origin)
+            total = 0
+            for _ in range(32):
+                moved = store.move(
+                    db, adapter, origin, ts - options["local_days"] * store.DAY
+                )
+                if not moved:
+                    break
+                total += moved
+            store.expire(db, resolve, ts - options["expire_days"] * store.DAY)
+            return f"{backend} connected · {total} moved in last run"
 
 
 async def housekeeping(options):
@@ -204,11 +214,6 @@ async def main():
         if entity not in ids:
             raise web.HTTPNotFound()
 
-        def resolve(origin):
-            if origin != options.get("archive_id"):
-                raise ValueError("Wrong archive")
-            return store.archive_dir(options.get("archive_mount"), origin)
-
         def read():
             with closing(store.connect(DB)) as reader:
                 end = now()
@@ -217,15 +222,19 @@ async def main():
                         "SELECT ts,value FROM samples WHERE entity=? ORDER BY ts",
                         (entity,),
                     ).fetchall(), True
-                return store.history(
-                    reader,
-                    resolve,
-                    entity,
-                    end - options["expire_days"] * store.DAY,
-                    end,
-                )
+                with adapters(options) as resolve:
+                    return store.history(
+                        reader,
+                        resolve,
+                        entity,
+                        end - options["expire_days"] * store.DAY,
+                        end,
+                    )
 
-        rows, complete = await asyncio.to_thread(read)
+        try:
+            rows, complete = await asyncio.to_thread(read)
+        except (OSError, KeyError, ValueError):
+            rows, complete = [], False
         if not complete:
             raise web.HTTPServiceUnavailable(
                 text="Archive unavailable. Retry or add &local=1."

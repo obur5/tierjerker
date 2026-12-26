@@ -6,7 +6,7 @@ Open the app's Web UI in Home Assistant to see stream status and download a sens
 
 Before starting, set `sensors` to 1–12 numeric sensor IDs you are comfortable sharing with anyone who has access to the app. It does not apply per-viewer entity permissions. The app subscribes to state changes and saves only selected numeric, unknown or unavailable readings. It stores UTC timestamp, entity ID and value. Attributes, events, statistics, and units are excluded. Identical entity and timestamp pairs keep the first observation.
 
-With archive_mount blank, the app discards its own cache entries older than local_days on hourly maintenance. Defaults are 60 days local and one day of initial history. Set backfill_days no higher than local_days. Each restart repeats the configured import and each subsequent hourly pass rechecks up to the last day. Zero disables imports. Recorder outages or restarts can leave gaps. Live recording requires Core and its WebSocket to be available.
+In local-only mode, the app discards its own cache entries older than local_days on hourly maintenance. Defaults are 60 days local and one day of initial history. Set backfill_days no higher than local_days. Each restart repeats the configured import and each subsequent hourly pass rechecks up to the last day. Zero disables imports. Recorder outages or restarts can leave gaps. Live recording requires Core and its WebSocket to be available.
 
 ## Optional NAS mode
 
@@ -19,3 +19,42 @@ The CSV combines indexed batches and local data. If a required batch cannot be r
 ## Installation and testing
 
 Add https://github.com/obur5/tierjerker to the Home Assistant app store repositories, install Tier Jerker, configure the sensors and start it. Boot is manual for this preview. Run `python3 -m unittest -v test_store` in the source folder for temporary-file tests. To stop collecting, stop the app. Removing the app can discard its local index. Existing Recorder data is independent.
+
+## PostgreSQL in v0.2.0
+
+Choose `backend: postgresql` for new batches. `auto` preserves older setups (filesystem if a mount is configured, otherwise a clean local cache). The explicit alternatives are `filesystem` and `local`. Keep a single archive ID per installation. Leave the old media share and marker accessible until all v0.1 batches expire. Each CSV reads the destinations recorded in the local SQLite index. Switching adapters does not migrate old batches. Local-only mode pauses cleanup if indexed archives still exist.
+
+Use a **separate** database and a unique login. Keep Recorder credentials out of this app. In psql, as an administrator, create a login and set its password interactively:
+
+```sql
+CREATE ROLE tierjerker LOGIN CONNECTION LIMIT 6;
+\password tierjerker
+CREATE DATABASE tierjerker;
+REVOKE ALL ON DATABASE tierjerker FROM PUBLIC;
+GRANT CONNECT ON DATABASE tierjerker TO tierjerker;
+\connect tierjerker
+\i tierjerker/schema.sql
+GRANT USAGE ON SCHEMA tierjerker TO tierjerker;
+GRANT SELECT ON tierjerker.archives TO tierjerker;
+GRANT SELECT, INSERT, DELETE ON tierjerker.samples TO tierjerker;
+```
+
+Run psql from the repository root. Register the 32 lowercase hex characters from archive_id (generate once if new). Replace the placeholder before executing:
+
+```sql
+INSERT INTO tierjerker.archives(origin) VALUES ('<your archive_id>');
+```
+
+Allow only the app host to connect over TLS. Use one installation per database. Set the password through the app's password field. Protect app backups as credentials. For a private CA, set pg_ca_base64 to the one-line base64 encoding of its public PEM certificate. Never upload a private key.
+
+```yaml
+backend: postgresql
+pg_hosts: "db1.example.org,db2.example.org"
+pg_port: 5432
+pg_database: tierjerker
+pg_user: tierjerker
+```
+
+The client requires TLS with hostname verification. It tries each host on the same port for a read-write session on each operation. Use names or addresses covered by the certificate. The server controls replication. During a connection failure the local cache stays intact and maintenance retries hourly. A write commits before a fresh read verifies the complete batch. The app removes expired batches from their original destination, including PostgreSQL. A database failover with replication loss, missing files or a lost local index can still cause gaps. Back up the database and index together. Do not downgrade v0.2 data to v0.1.
+
+For external queries use `to_timestamp(ts / 1000000.0)` for UTC microseconds and filter by origin and entity. Values are text to preserve original precision and unknown states. Distinct batches may overlap after a reimport. The CSV merges by timestamp, preferring local values.
