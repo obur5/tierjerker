@@ -108,3 +108,30 @@ def history(db, resolve, entity, start, end):
         except (OSError, ValueError, EOFError):
             return sorted(rows.items()), False
     return sorted(rows.items()), True
+
+
+class WriteBuffer:
+    """Batch live readings in the asyncio thread. Never discard a failed write."""
+
+    def __init__(self, db, interval):
+        self.db = db
+        self.interval = interval
+        self.pending = []
+
+    def add(self, row):
+        if len(self.pending) >= 4096:
+            self.flush()
+        self.pending.append(row)
+        if self.interval == 0:
+            self.flush()
+
+    def flush(self):
+        if self.pending:
+            insert(self.db, self.pending)
+            self.pending.clear()
+
+
+def archive_start(options, end):
+    if options.get("keep_archive", False):
+        return 0
+    return end - options["expire_days"] * DAY

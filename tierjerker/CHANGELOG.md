@@ -1,3 +1,8 @@
+## 0.2.1
+
+- Optional live write batching and indefinite archive retention.
+- Local-only CSV links and buffered readings in exports.
+
 ## 0.2.0
 
 - Add PostgreSQL with mandatory verified TLS and writable-host selection.

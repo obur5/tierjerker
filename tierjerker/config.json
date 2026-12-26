@@ -1,7 +1,7 @@
 {
   "name": "Tier Jerker (preview)",
   "slug": "tierjerker",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Local sensor history with verified filesystem or PostgreSQL archival and CSV export.",
   "arch": [
     "aarch64",
@@ -29,7 +29,9 @@
     "pg_user": "tierjerker",
     "pg_database": "tierjerker",
     "pg_password": "",
-    "pg_ca_base64": ""
+    "pg_ca_base64": "",
+    "keep_archive": false,
+    "flush_seconds": 0
   },
   "schema": {
     "sensors": [
@@ -46,7 +48,9 @@
     "pg_user": "str",
     "pg_database": "str",
     "pg_password": "password?",
-    "pg_ca_base64": "str?"
+    "pg_ca_base64": "str?",
+    "keep_archive": "bool",
+    "flush_seconds": "int(0,300)"
   },
   "url": "https://github.com/obur5/tierjerker"
 }

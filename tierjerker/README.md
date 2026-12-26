@@ -48,3 +48,7 @@ python3 -m unittest discover -s tierjerker -v
 The app uses Supervisor's WebSocket and history APIs. It writes batches as PostgreSQL rows or gzip files, verifies their SHA-256 digest, and commits the batch index and local row removal together in SQLite. The local index is required to read the archive. This is an independent community project.
 
 PostgreSQL integration tests require a disposable database prepared with [schema.sql](https://github.com/obur5/tierjerker/blob/main/tierjerker/schema.sql), Psycopg 3 and TEST_PG_DSN. See the GitHub Actions workflow.
+
+### Optional settings in v0.2.1
+
+Use `flush_seconds: 300` for five-minute live write batches and `keep_archive: true` to disable automatic archive expiry. Sudden power loss can drop buffered readings. The **Local only** CSV link works without reaching the archive. Both options are opt-in.

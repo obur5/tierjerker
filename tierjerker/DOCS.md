@@ -58,3 +58,9 @@ pg_user: tierjerker
 The client requires TLS with hostname verification. It tries each host on the same port for a read-write session on each operation. Use names or addresses covered by the certificate. The server controls replication. During a connection failure the local cache stays intact and maintenance retries hourly. A write commits before a fresh read verifies the complete batch. The app removes expired batches from their original destination, including PostgreSQL. A database failover with replication loss, missing files or a lost local index can still cause gaps. Back up the database and index together. Do not downgrade v0.2 data to v0.1.
 
 For external queries use `to_timestamp(ts / 1000000.0)` for UTC microseconds and filter by origin and entity. Values are text to preserve original precision and unknown states. Distinct batches may overlap after a reimport. The CSV merges by timestamp, preferring local values.
+
+## Write batching and archive retention (0.2.1)
+
+Set `flush_seconds: 300` to group live readings into one SQLite transaction every five minutes. A full buffer flushes before accepting another reading, and a normal shutdown requests a final flush. CSV includes pending readings. An abrupt stop can lose the unflushed interval, and disk errors may extend that window. Zero keeps immediate commits. Backfill still writes in separate transactions.
+
+Set `keep_archive: true` to skip automatic expiry for filesystem and PostgreSQL archives and include every indexed batch in the combined export. This takes precedence over expire_days. It does not restore past deletions or affect local-only rolling mode or Home Assistant Recorder. Monitor storage and export size. Switching it off resumes expiration on the next maintenance pass. Use **Local only** for a CSV without remote reads during an outage.

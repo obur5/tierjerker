@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import os
 import re
+import signal
 import sqlite3
 import time
 from contextlib import closing
@@ -37,7 +38,16 @@ def iso(ts):
     return dt.datetime.fromtimestamp(ts / 1e6, dt.UTC).isoformat()
 
 
-async def listen(client, token, db, ids):
+async def flush_periodically(buffer):
+    while True:
+        await asyncio.sleep(buffer.interval or 300)
+        try:
+            buffer.flush()
+        except sqlite3.Error as exc:
+            print("Cache flush failed", type(exc).__name__)
+
+
+async def listen(client, token, buffer, ids):
     while True:
         try:
             async with client.ws_connect(
@@ -57,7 +67,7 @@ async def listen(client, token, db, ids):
                     event = (await ws.receive_json())["event"]["data"]
                     item = event.get("new_state")
                     if item and item["entity_id"] in ids and (row := sample(item)):
-                        store.insert(db, [row])
+                        buffer.add(row)
         except (
             ClientError,
             OSError,
@@ -126,7 +136,8 @@ def maintain(options):
                 if not moved:
                     break
                 total += moved
-            store.expire(db, resolve, ts - options["expire_days"] * store.DAY)
+            if not options.get("keep_archive", False):
+                store.expire(db, resolve, store.archive_start(options, ts))
             return f"{backend} connected · {total} moved in last run"
 
 
@@ -189,11 +200,12 @@ async def main():
         raise ValueError("Require backfill_days <= local_days < expire_days <= 89")
     token = os.environ["SUPERVISOR_TOKEN"]
     db = store.connect(DB)
+    buffer = store.WriteBuffer(db, options.get("flush_seconds", 0))
 
     async def index(request):
         counts = dict(db.execute("SELECT entity,count(*) FROM samples GROUP BY entity"))
         links = "".join(
-            f'<li><a href="./history?entity={s}">{s}</a> ({counts.get(s, 0)} local)</li>'
+            f'<li><a href="./history?entity={s}">{s}</a> · <a href="./history?entity={s}&amp;local=1">Local only</a> ({counts.get(s, 0)} saved locally)</li>'
             for s in ids
         )
         return web.Response(
@@ -203,6 +215,7 @@ async def main():
         <style>body{{font:16px/1.7 system-ui;max-width:55rem;margin:5vw;color:#20394a}}
         a{{color:#006e85}}li{{overflow-wrap:anywhere}}</style>
         <h1>Tier Jerker</h1><p>Live stream · {status["stream"]}<br>
+        Buffered · {len(buffer.pending)} readings<br>
         History sync · {status["sync"]}<br>Archive · {status["archive"]}</p>
         <h2>Download CSV</h2><ul>{links}</ul>
         <p>UTC timestamps and sensor values only. Gaps may occur during outages.
@@ -214,10 +227,13 @@ async def main():
         if entity not in ids:
             raise web.HTTPNotFound()
 
+        pending = {ts: v for key, ts, v in buffer.pending if key == entity}
+        local_only = request.query.get("local") == "1"
+
         def read():
             with closing(store.connect(DB)) as reader:
                 end = now()
-                if request.query.get("local") == "1":
+                if local_only:
                     return reader.execute(
                         "SELECT ts,value FROM samples WHERE entity=? ORDER BY ts",
                         (entity,),
@@ -227,7 +243,7 @@ async def main():
                         reader,
                         resolve,
                         entity,
-                        end - options["expire_days"] * store.DAY,
+                        store.archive_start(options, end),
                         end,
                     )
 
@@ -239,6 +255,9 @@ async def main():
             raise web.HTTPServiceUnavailable(
                 text="Archive unavailable. Retry or add &local=1."
             )
+        if pending:
+            pending.update(rows)
+            rows = sorted(pending.items())
         return web.Response(
             text="utc,value\n" + "".join(f"{iso(t)},{value}\n" for t, value in rows),
             content_type="text/csv",
@@ -258,11 +277,21 @@ async def main():
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", 8099).start()
     async with ClientSession(timeout=ClientTimeout(total=None)) as client:
-        await asyncio.gather(
-            listen(client, token, db, ids),
-            sync(client, token, db, ids, options["backfill_days"]),
-            housekeeping(options),
-        )
+        task = asyncio.current_task()
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
+        try:
+            await asyncio.gather(
+                listen(client, token, buffer, ids),
+                sync(client, token, db, ids, options["backfill_days"]),
+                housekeeping(options),
+                flush_periodically(buffer),
+            )
+        except asyncio.CancelledError:
+            pass
+        finally:
+            buffer.flush()
+            await runner.cleanup()
+            db.close()
 
 
 if __name__ == "__main__":

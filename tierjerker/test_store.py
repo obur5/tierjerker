@@ -77,3 +77,37 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(OSError):
             store.move(self.db, Bad(self.root), "test", 3)
         self.assertEqual(len(self.read()[0]), 3)
+
+    def test_flush_and_retry(self):
+        buffer = store.WriteBuffer(self.db, 300)
+        buffer.add(("a", 4, "2"))
+        buffer.add(("a", 5, "1"))
+        self.assertEqual(
+            self.db.execute("select count(*) from samples").fetchone()[0], 4
+        )
+        self.db.execute("pragma query_only=on")
+        import sqlite3
+
+        with self.assertRaises(sqlite3.OperationalError):
+            buffer.flush()
+        self.assertEqual(len(buffer.pending), 2)
+        self.db.execute("pragma query_only=off")
+        buffer.flush()
+        self.assertFalse(buffer.pending)
+        self.assertEqual(
+            self.db.execute("select count(*) from samples").fetchone()[0], 6
+        )
+
+    def test_legacy_immediate(self):
+        b = store.WriteBuffer(self.db, 0)
+        b.add(("a", 4, "1"))
+        self.assertFalse(b.pending)
+        self.assertEqual(
+            self.db.execute("select max(ts) from samples").fetchone()[0], 4
+        )
+
+    def test_unlimited(self):
+        opts = {"expire_days": 89}
+        self.assertEqual(store.archive_start(opts, 100 * store.DAY), 11 * store.DAY)
+        opts["keep_archive"] = True
+        self.assertEqual(store.archive_start(opts, 100 * store.DAY), 0)
