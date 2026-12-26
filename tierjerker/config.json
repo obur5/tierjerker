@@ -1,8 +1,8 @@
 {
   "name": "Tier Jerker (preview)",
   "slug": "tierjerker",
-  "version": "0.2.1",
-  "description": "Local sensor history with verified filesystem or PostgreSQL archival and CSV export.",
+  "version": "0.3.0",
+  "description": "Interactive local sensor history, offline charts and optional PostgreSQL or filesystem archiving.",
   "arch": [
     "aarch64",
     "amd64"

@@ -1,10 +1,18 @@
 # Tier Jerker · preview
 
+## Local charts in v0.3
+
+Open the app’s Web UI to browse the Pi’s cache. Filter by Energy, Solar, Temperature, Battery or Other and choose a range from one hour to 60 days. Hover, tap or use the arrow keys on the chart to inspect samples. Local CSV reads only the cache. The combined CSV also connects to the configured archives.
+
+The dashboard uses no CDN or remote database requests. It still needs your browser to reach Home Assistant ingress on the local network. It cannot record through a Core outage. A 60-day window only shows data that has been collected or imported. The latest reading can predate a selected window. Statistics describe individual readings, not differences between meter totals. Lines connect reported values. Missing reports may not be detectable.
+
+Choose your own sensor IDs. The app caches names and units locally, infers categories from device class and entity ID, and requests initial history in groups of six. Start with a short import. Persistent storage and import time depend on update rates. No devices are added automatically.
+
 Open the app's Web UI in Home Assistant to see stream status and download a sensor CSV. This app has an independent SQLite cache in /data. It reads the Home Assistant history API and state changes through Supervisor. It never configures Recorder or deletes its rows. The built-in History and Energy panels continue using Recorder.
 
 ## Local mode
 
-Before starting, set `sensors` to 1–12 numeric sensor IDs you are comfortable sharing with anyone who has access to the app. It does not apply per-viewer entity permissions. The app subscribes to state changes and saves only selected numeric, unknown or unavailable readings. It stores UTC timestamp, entity ID and value. Attributes, events, statistics, and units are excluded. Identical entity and timestamp pairs keep the first observation.
+Before starting, set `sensors` to 1–48 numeric sensor IDs you are comfortable sharing with anyone who has access to the app. It does not apply per-viewer entity permissions. The app subscribes to state changes and saves only selected numeric, unknown or unavailable readings. It stores UTC timestamp, entity ID and value. Attributes, events, statistics, and units are excluded. Identical entity and timestamp pairs keep the first observation.
 
 In local-only mode, the app discards its own cache entries older than local_days on hourly maintenance. Defaults are 60 days local and one day of initial history. Set backfill_days no higher than local_days. Each restart repeats the configured import and each subsequent hourly pass rechecks up to the last day. Zero disables imports. Recorder outages or restarts can leave gaps. Live recording requires Core and its WebSocket to be available.
 

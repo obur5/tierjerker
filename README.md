@@ -1,8 +1,16 @@
 # Tier Jerker
 
+## Local charts in v0.3
+
+Open the app’s Web UI to browse the Pi’s cache. Filter by Energy, Solar, Temperature, Battery or Other and choose a range from one hour to 60 days. Hover, tap or use the arrow keys on the chart to inspect samples. Local CSV reads only the cache. The combined CSV also connects to the configured archives.
+
+The dashboard uses no CDN or remote database requests. It still needs your browser to reach Home Assistant ingress on the local network. It cannot record through a Core outage. A 60-day window only shows data that has been collected or imported. The latest reading can predate a selected window. Statistics describe individual readings, not differences between meter totals. Lines connect reported values. Missing reports may not be detectable.
+
+Choose your own sensor IDs. The app caches names and units locally, infers categories from device class and entity ID, and requests initial history in groups of six. Start with a short import. Persistent storage and import time depend on update rates. No devices are added automatically.
+
 **An overcomplicated way to remember how hot your router was last Tuesday.**
 
-Tier Jerker is an experimental Home Assistant OS app (add-on) for numeric sensor history. Keep recent readings in SQLite, send older batches to PostgreSQL or a dedicated filesystem share, and download both as one CSV.
+Tier Jerker is an experimental Home Assistant OS app (add-on) for numeric sensor history. Keep recent readings in SQLite, send older batches to PostgreSQL or a dedicated filesystem share, and explore local readings on an interactive chart or download both tiers as one CSV.
 
 > **Preview** · This app keeps a separate copy. It does not move or purge Home Assistant Recorder data, reduce Recorder storage, or change the built-in History panel. Keep your existing backups.
 
@@ -11,7 +19,7 @@ Tier Jerker is an experimental Home Assistant OS app (add-on) for numeric sensor
 [Add this repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fobur5%2Ftierjerker) or add `https://github.com/obur5/tierjerker` manually under **Settings → Apps → App store → ⋮ → Repositories**.
 
 1. Install **Tier Jerker (preview)** on an aarch64 or amd64 host.
-2. In Configuration, choose 1–12 numeric sensors from your own instance. Start small.
+2. In Configuration, choose 1–48 numeric sensors from your own instance. Start small.
 3. Start the app and open its Web UI. Select a sensor to download its CSV.
 
 Example configuration, with archiving off:

@@ -1,3 +1,9 @@
+## 0.3.0
+
+- Explore local sensor history on a responsive dashboard with range selection, category filters and keyboard inspection.
+- Support up to 48 selected sensors and cache their labels and units locally.
+- Combine pending and persisted points, preserve peaks when reducing chart data, and keep both CSV export modes.
+
 ## 0.2.1
 
 - Optional live write batching and indefinite archive retention.

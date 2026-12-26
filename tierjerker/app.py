@@ -11,6 +11,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+import dashboard
 import store
 from adapters import adapters, selected
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
@@ -83,7 +84,31 @@ async def listen(client, token, buffer, ids):
             await asyncio.sleep(15)
 
 
+async def metadata(client, token, db, ids, days):
+    while True:
+        for entity in ids:
+            try:
+                async with client.get(
+                    API + "/states/" + entity,
+                    headers={"Authorization": "Bearer " + token},
+                    timeout=ClientTimeout(total=8),
+                ) as resp:
+                    resp.raise_for_status()
+                    state = await resp.json()
+                dashboard.label(db, entity, state.get("attributes", {}))
+                if (row := sample(state)) and row[1] >= now() - days * store.DAY:
+                    store.insert(db, [row])
+            except (ClientError, TimeoutError, ValueError, KeyError, sqlite3.Error):
+                continue
+        await asyncio.sleep(21600)
+
+
 async def backfill(client, token, db, ids, days):
+    for pos in range(0, len(ids), 6):
+        await import_group(client, token, db, ids[pos : pos + 6], days)
+
+
+async def import_group(client, token, db, ids, days):
     end = now()
     for day in range(days):
         right = end - day * store.DAY
@@ -186,10 +211,10 @@ async def sync(client, token, db, ids, days):
 async def main():
     options = json.loads(Path("/data/options.json").read_text())
     ids = sorted(set(options["sensors"]))
-    if not 1 <= len(ids) <= 12 or any(
+    if not 1 <= len(ids) <= 48 or any(
         not re.fullmatch("sensor[.][a-z0-9_]{1,180}", s) for s in ids
     ):
-        raise ValueError("Configure 1–12 sensor IDs before starting")
+        raise ValueError("Configure 1–48 sensor IDs before starting")
     if (
         not 0
         <= options["backfill_days"]
@@ -202,25 +227,42 @@ async def main():
     db = store.connect(DB)
     buffer = store.WriteBuffer(db, options.get("flush_seconds", 0))
 
+    dashboard.setup(db)
+
     async def index(request):
-        counts = dict(db.execute("SELECT entity,count(*) FROM samples GROUP BY entity"))
-        links = "".join(
-            f'<li><a href="./history?entity={s}">{s}</a> · <a href="./history?entity={s}&amp;local=1">Local only</a> ({counts.get(s, 0)} saved locally)</li>'
-            for s in ids
+        return web.FileResponse(
+            Path(__file__).with_name("dashboard.html"),
+            headers={"Cache-Control": "no-store"},
         )
-        return web.Response(
-            content_type="text/html",
-            text=f"""<!doctype html>
-        <meta name="viewport" content="width=device-width,initial-scale=1">
-        <style>body{{font:16px/1.7 system-ui;max-width:55rem;margin:5vw;color:#20394a}}
-        a{{color:#006e85}}li{{overflow-wrap:anywhere}}</style>
-        <h1>Tier Jerker</h1><p>Live stream · {status["stream"]}<br>
-        Buffered · {len(buffer.pending)} readings<br>
-        History sync · {status["sync"]}<br>Archive · {status["archive"]}</p>
-        <h2>Download CSV</h2><ul>{links}</ul>
-        <p>UTC timestamps and sensor values only. Gaps may occur during outages.
-        A missing archive returns an error. Add &amp;local=1 to request only local samples.</p>""",
+
+    async def listing(request):
+        return web.json_response(
+            {
+                "sensors": dashboard.catalog(db, ids, buffer.pending),
+                "status": status,
+                "buffered": len(buffer.pending),
+                "days": options["local_days"],
+            },
+            headers={"Cache-Control": "no-store"},
         )
+
+    chart_lock = asyncio.Semaphore(2)
+
+    async def series(request):
+        entity = request.query.get("entity")
+        if entity not in ids:
+            raise web.HTTPNotFound()
+        try:
+            hours = int(request.query.get("hours", "24"))
+            if hours not in dashboard.RANGES:
+                raise ValueError
+        except ValueError:
+            raise web.HTTPBadRequest()
+        async with chart_lock:
+            data = await asyncio.to_thread(
+                dashboard.chart, DB, entity, hours, now(), list(buffer.pending)
+            )
+        return web.json_response(data, headers={"Cache-Control": "no-store"})
 
     async def export(request):
         entity = request.query.get("entity")
@@ -273,6 +315,8 @@ async def main():
     app = web.Application(middlewares=[ingress])
     app.router.add_get("/", index)
     app.router.add_get("/history", export)
+    app.router.add_get("/catalog", listing)
+    app.router.add_get("/series", series)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", 8099).start()
@@ -282,6 +326,7 @@ async def main():
         try:
             await asyncio.gather(
                 listen(client, token, buffer, ids),
+                metadata(client, token, db, ids, options["local_days"]),
                 sync(client, token, db, ids, options["backfill_days"]),
                 housekeeping(options),
                 flush_periodically(buffer),

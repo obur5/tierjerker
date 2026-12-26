@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tier Jerker · Local history</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      font:
+        15px/1.45 system-ui,
+        sans-serif;
+      color: #162e35;
+      background: #f0f4f4;
+      --ink: #132f37;
+      --muted: #536b73;
+      --line: #dce5e5;
+      --accent: #007969;
+      --paper: #fff;
+    }
+    body {
+      margin: 0;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    a,
+    select {
+      cursor: pointer;
+    }
+    button {
+      background: none;
+      border: 0;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    header {
+      background: var(--ink);
+      color: #fff;
+    }
+    header > div,
+    main {
+      width: min(1380px, 94%);
+      margin: auto;
+    }
+    header > div,
+    .bar,
+    .tools,
+    .reading,
+    .legend,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    header > div {
+      height: 66px;
+    }
+    .brand {
+      font-size: 20px;
+      letter-spacing: -0.8px;
+      font-weight: 740;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .brand svg {
+      width: 34px;
+    }
+    #live {
+      font-size: 13px;
+      color: #bfe9df;
+      display: flex;
+      gap: 9px;
+      align-items: center;
+    }
+    #live:before {
+      content: "";
+      height: 8px;
+      width: 8px;
+      background: #7ed8bd;
+      border-radius: 50%;
+    }
+    #live.warn:before {
+      background: #fac884;
+    }
+    main {
+      padding: 25px 0;
+    }
+    .bar {
+      margin-bottom: 20px;
+    }
+    .bar h1 {
+      font-size: 25px;
+      letter-spacing: -0.8px;
+      margin: 0;
+    }
+    small,
+    .note,
+    footer {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .bar button,
+    select,
+    input,
+    .download {
+      border: 1px solid #cedcdd;
+      background: white;
+      border-radius: 7px;
+      padding: 9px 13px;
+      font-size: 14px;
+    }
+    button:hover {
+      background: #e8f2f1;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(245px, 27%) minmax(0, 1fr);
+      gap: 18px;
+    }
+    aside,
+    article {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .filters {
+      padding: 15px;
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--line);
+    }
+    input {
+      width: 100%;
+    }
+    select {
+      flex: 1;
+      min-width: 0;
+    }
+    #mobile {
+      display: none;
+    }
+    #list {
+      max-height: clamp(480px, 63vh, 780px);
+      overflow: auto;
+    }
+    #list button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 13px 16px;
+      border-left: 3px solid transparent;
+      border-bottom: 1px solid #edf1f1;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      font-weight: 590;
+    }
+    #list button[aria-pressed="true"] {
+      background: #e1f3ed;
+      border-left-color: var(--accent);
+    }
+    #list span {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 5px;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 450;
+    }
+    #list b {
+      font:
+        600 13px ui-monospace,
+        monospace;
+      color: var(--ink);
+    }
+    article {
+      padding: clamp(16px, 2.6vw, 38px);
+      align-self: start;
+    }
+    .tools,
+    .reading,
+    footer {
+      flex-wrap: wrap;
+    }
+    .tools {
+      align-items: flex-start;
+    }
+    h2 {
+      font-size: 22px;
+      letter-spacing: -0.65px;
+      margin: 0 0 3px;
+      overflow-wrap: anywhere;
+    }
+    #identity {
+      max-width: 100%;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    #ranges {
+      background: #edf3f3;
+      display: flex;
+      gap: 1px;
+      border-radius: 7px;
+      padding: 4px;
+    }
+    #ranges button {
+      font-size: 13px;
+      border-radius: 5px;
+      padding: 6px 10px;
+      font-weight: 600;
+    }
+    #ranges button[aria-pressed="true"] {
+      background: var(--ink);
+      color: white;
+    }
+    .reading {
+      padding: 22px 0 14px;
+      align-items: end;
+    }
+    .number {
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(34px, 4vw, 54px);
+      font-weight: 630;
+      letter-spacing: -2px;
+      line-height: 1.2;
+    }
+    #unit {
+      font-size: 22px;
+      color: var(--muted);
+      margin-left: 7px;
+    }
+    .metrics {
+      display: flex;
+      gap: 22px;
+    }
+    .metrics b {
+      display: block;
+      font:
+        550 15px ui-monospace,
+        monospace;
+      margin-top: 5px;
+    }
+    #plot {
+      position: relative;
+      margin: 12px 0;
+      touch-action: pan-y;
+    }
+    #graph {
+      display: block;
+      width: 100%;
+      height: clamp(240px, 34vh, 435px);
+    }
+    #tip {
+      position: absolute;
+      background: var(--ink);
+      color: white;
+      padding: 8px 12px;
+      border-radius: 7px;
+      font-size: 13px;
+      white-space: pre-line;
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .legend {
+      border-top: 1px solid var(--line);
+      padding-top: 17px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+    .legend a {
+      font-weight: 600;
+    }
+    .download {
+      background: var(--accent);
+      color: white;
+      border: 0;
+    }
+    footer {
+      padding: 15px 2px;
+      justify-content: flex-start;
+      gap: 6px 22px;
+    }
+    :focus-visible {
+      outline: 3px solid #e4aa3e;
+      outline-offset: -2px;
+    }
+    @media (max-width: 800px) {
+      .layout {
+        display: block;
+      }
+      .filters {
+        padding: 10px;
+        display: grid;
+        grid-template-columns: 2fr 3fr;
+      }
+      .filters input,
+      #list {
+        display: none;
+      }
+      #mobile {
+        display: block;
+        width: 100%;
+      }
+      aside {
+        margin-bottom: 12px;
+      }
+      main {
+        padding: 16px 0;
+      }
+      .bar {
+        margin-bottom: 12px;
+      }
+      .bar h1 {
+        font-size: 21px;
+      }
+      header > div {
+        height: 56px;
+      }
+      #ranges {
+        width: 100%;
+      }
+      #ranges button {
+        flex: 1;
+        padding: 7px 3px;
+      }
+      .reading {
+        padding-top: 14px;
+      }
+      .metrics {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .metrics b {
+        font-size: 14px;
+      }
+      #live {
+        font-size: 12px;
+      }
+      #graph {
+        height: 235px;
+      }
+      select {
+        width: 100%;
+        padding: 9px 3px;
+      }
+      .legend {
+        gap: 14px;
+      }
+      .brand {
+        font-size: 17px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <div class="brand">
+        <svg viewBox="0 0 36 30" aria-hidden="true">
+          <path
+            d="M1 22H8L14 5L21 25L27 11H35"
+            fill="none"
+            stroke="#7de5c4"
+            stroke-width="3.6"
+            stroke-linejoin="round"
+          /></svg
+        >Tier Jerker
+      </div>
+      <div id="live">Connecting</div>
+    </div>
+  </header>
+  <main>
+    <div class="bar">
+      <div>
+        <h1>Local history</h1>
+        <small id="subtitle">Reading the local cache…</small>
+      </div>
+      <button id="refresh">↻ Refresh</button>
+    </div>
+    <div class="layout">
+      <aside>
+        <div class="filters">
+          <input
+            id="search"
+            aria-label="Search sensors"
+            placeholder="Search sensors"
+          /><select id="category" aria-label="Filter by category"></select
+          ><select id="mobile" aria-label="Choose sensor"></select>
+        </div>
+        <div id="list"></div>
+      </aside>
+      <article>
+        <div class="tools">
+          <div id="identity">
+            <h2 id="title">Select a sensor</h2>
+            <small id="key"></small>
+          </div>
+          <div id="ranges" aria-label="Time range"></div>
+        </div>
+        <div class="reading">
+          <div>
+            <span class="number" id="value">—</span><span id="unit"></span>
+            <div class="note" id="stamp"></div>
+          </div>
+          <div class="metrics">
+            <small>Low<b id="lo">—</b></small
+            ><small>High<b id="hi">—</b></small
+            ><small>Readings<b id="count">—</b></small>
+          </div>
+        </div>
+        <div
+          id="plot"
+          tabindex="0"
+          aria-label="Chart. Use left and right arrow keys to inspect readings."
+        >
+          <svg id="graph" aria-hidden="true"></svg>
+          <div id="tip" hidden></div>
+        </div>
+        <div class="legend">
+          <small id="summary" role="status"></small
+          ><a id="all">Include archive CSV</a
+          ><a id="local" class="download">Local CSV ↓</a>
+        </div>
+      </article>
+    </div>
+    <footer>
+      <span id="archive"></span><span id="sync"></span><span id="buffer"></span>
+    </footer>
+  </main>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id),
+      set = (id, v) => ($(id).textContent = v);
+    const fmt = (n) =>
+      n == null
+        ? "—"
+        : n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+    const date = (t) =>
+      new Date(t).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    let sensors = [],
+      selected = "",
+      hours = 24,
+      data = null,
+      serial = 0,
+      index = 0,
+      inspect;
+    const ranges = [
+      [1, "1h"],
+      [6, "6h"],
+      [24, "24h"],
+      [168, "7d"],
+      [720, "30d"],
+      [1440, "60d"],
+    ];
+    const colors = {
+      Solar: "#bd6700",
+      Energy: "#007969",
+      Temperature: "#c04e34",
+      Battery: "#5755ad",
+      Other: "#28699a",
+    };
+    async function get(path) {
+      let r = await fetch("./" + path, { cache: "no-store" });
+      if (!r.ok) throw Error(r.status);
+      return r.json();
+    }
+    function renderList() {
+      const q = $("search").value.toLowerCase(),
+        g = $("category").value;
+      const found = sensors.filter(
+        (s) =>
+          (!g || s.group === g) &&
+          (!q || (s.id + " " + s.name).toLowerCase().includes(q)),
+      );
+      if (found.length && !found.some((s) => s.id === selected))
+        selected = found[0].id;
+      $("list").replaceChildren();
+      $("mobile").replaceChildren();
+      for (const s of found) {
+        const b = document.createElement("button"),
+          line = document.createElement("span"),
+          val = document.createElement("b");
+        b.textContent = s.name;
+        line.textContent = s.group;
+        val.textContent = fmt(s.value) + " " + s.unit;
+        line.append(val);
+        b.append(line);
+        b.dataset.key = s.id;
+        b.setAttribute("aria-pressed", String(s.id === selected));
+        b.onclick = () => choose(s.id);
+        $("list").append(b);
+        $("mobile").add(new Option(s.name, s.id, false, s.id === selected));
+      }
+      if (!found.length) set("list", "No matching sensors");
+    }
+    function choose(id) {
+      selected = id;
+      $("mobile").value = id;
+      for (const b of $("list").children)
+        b.setAttribute("aria-pressed", String(b.dataset.key === id));
+      load();
+    }
+    async function load() {
+      const s = sensors.find((x) => x.id === selected);
+      if (!s) return;
+      const n = ++serial;
+      for (const b of $("ranges").children)
+        b.setAttribute("aria-pressed", String(+b.value === hours));
+      set("title", s.name);
+      set("key", s.id);
+      set("value", fmt(s.value));
+      set("unit", s.unit);
+      set(
+        "stamp",
+        s.ts ? "Last reading · " + date(s.ts) : "Waiting for readings",
+      );
+      const param = "entity=" + encodeURIComponent(s.id);
+      $("all").href = "./history?" + param;
+      $("local").href = $("all").href + "&local=1";
+      data = null;
+      inspect = null;
+      $("tip").hidden = true;
+      $("graph").replaceChildren();
+      set("summary", "Reading cache…");
+      for (const k of ["lo", "hi", "count"]) set(k, "—");
+      try {
+        const result = await get("series?" + param + "&hours=" + hours);
+        if (n !== serial) return;
+        data = result;
+        index = data.points.length - 1;
+        set("lo", fmt(data.low));
+        set("hi", fmt(data.high));
+        set("count", fmt(data.count));
+        set(
+          "summary",
+          data.count
+            ? "Local time · " + s.group
+            : "No numeric readings in this range",
+        );
+        draw();
+      } catch {
+        if (n === serial) set("summary", "Could not read cache. Try Refresh.");
+      }
+    }
+    function draw() {
+      if (!data) return;
+      const s = sensors.find((x) => x.id === selected),
+        svg = $("graph"),
+        w = svg.clientWidth,
+        h = svg.clientHeight;
+      const { start, end, points } = data;
+      let low = data.low ?? 0,
+        high = data.high ?? 1;
+      const pad = (high - low) * 0.08 || Math.max(Math.abs(high) * 0.02, 1);
+      low -= pad;
+      high += pad;
+      const l = w < 480 ? 52 : 68,
+        r = w - 12,
+        b = h - 34;
+      const X = (t) => l + ((t - start) / (end - start)) * (r - l),
+        Y = (v) => b - ((v - low) / (high - low)) * (b - 12);
+      svg.replaceChildren();
+      $("tip").hidden = true;
+      function el(type, attrs, text) {
+        const e = document.createElementNS("http://www.w3.org/2000/svg", type);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        if (text !== undefined) e.textContent = text;
+        svg.append(e);
+        return e;
+      }
+      const line = { stroke: "#dfe8e8" },
+        label = { fill: "#526970", "font-size": 11 };
+      for (let i = 0; i <= 4; i++) {
+        const v = low + (i * (high - low)) / 4,
+          y = Y(v);
+        el("line", { ...line, x1: l, x2: r, y1: y, y2: y });
+        el(
+          "text",
+          { ...label, x: l - 8, y: y + 4, "text-anchor": "end" },
+          Intl.NumberFormat(undefined, {
+            maximumSignificantDigits: 4,
+            notation: Math.abs(v) > 9999 ? "compact" : "standard",
+          }).format(v),
+        );
+      }
+      const ticks = w < 500 ? 3 : 5;
+      for (let i = 0; i <= ticks; i++) {
+        const t = start + ((end - start) * i) / ticks;
+        const f =
+          hours > 24
+            ? { month: "short", day: "numeric" }
+            : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+        el(
+          "text",
+          {
+            ...label,
+            x: X(t),
+            y: h - 8,
+            "text-anchor": i === 0 ? "start" : i === ticks ? "end" : "middle",
+          },
+          new Date(t).toLocaleString(undefined, f),
+        );
+      }
+      let path = "",
+        pen = false;
+      for (const [t, v] of points) {
+        if (v == null) {
+          pen = false;
+          continue;
+        }
+        path += (pen ? "L" : "M") + X(t) + " " + Y(v);
+        pen = true;
+        if (points.length < 100)
+          el("circle", { cx: X(t), cy: Y(v), r: 2.6, fill: colors[s.group] });
+      }
+      el("path", {
+        d: path,
+        fill: "none",
+        stroke: colors[s.group],
+        "stroke-width": 2,
+        "stroke-linejoin": "round",
+      });
+      const hair = el("line", {
+        x1: 0,
+        x2: 0,
+        y1: 10,
+        y2: b,
+        stroke: "#44646b",
+        "stroke-dasharray": "4 4",
+        opacity: 0,
+      });
+      const dot = el("circle", {
+        r: 5,
+        fill: colors[s.group],
+        stroke: "white",
+        "stroke-width": 2,
+        opacity: 0,
+      });
+      inspect = (i) => {
+        if (!points.length) return;
+        index = Math.max(0, Math.min(i, points.length - 1));
+        const [t, v] = points[index],
+          x = X(t),
+          tip = $("tip");
+        hair.setAttribute("x1", x);
+        hair.setAttribute("x2", x);
+        hair.setAttribute("opacity", 1);
+        dot.setAttribute("cx", x);
+        dot.setAttribute("cy", Y(v ?? low));
+        dot.setAttribute("opacity", v == null ? 0 : 1);
+        tip.textContent =
+          date(t) + "\n" + (v == null ? "Unavailable" : fmt(v) + " " + s.unit);
+        tip.hidden = false;
+        tip.style.left =
+          Math.max(0, Math.min(w - tip.offsetWidth, x + 10)) + "px";
+        tip.style.top = "8px";
+      };
+      svg.onpointermove = svg.onpointerdown = (e) => {
+        const x = e.clientX - svg.getBoundingClientRect().left;
+        let j = 0;
+        while (
+          j + 1 < points.length &&
+          X(points[j][0]) + X(points[j + 1][0]) < 2 * x
+        )
+          j++;
+        inspect?.(j);
+      };
+      svg.onpointerleave = () => {
+        $("tip").hidden = true;
+        hair.setAttribute("opacity", 0);
+        dot.setAttribute("opacity", 0);
+      };
+    }
+    $("plot").onkeydown = (e) => {
+      if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+        inspect?.(index + (e.key === "ArrowRight" ? 1 : -1));
+      }
+    };
+    for (const [h, label] of ranges) {
+      const b = document.createElement("button");
+      b.value = h;
+      b.textContent = label;
+      b.onclick = () => {
+        hours = h;
+        load();
+      };
+      $("ranges").append(b);
+    }
+    $("mobile").onchange = (e) => choose(e.target.value);
+    $("search").oninput = $("category").onchange = () => {
+      renderList();
+      load();
+    };
+    async function refresh() {
+      try {
+        const x = await get("catalog");
+        sensors = x.sensors;
+        const g = $("category").value;
+        $("category").replaceChildren(new Option("All sensors", ""));
+        for (const group of new Set(sensors.map((s) => s.group)))
+          $("category").add(new Option(group, group));
+        $("category").value = g;
+        renderList();
+        set(
+          "live",
+          x.status.stream === "connected"
+            ? "Live stream"
+            : "Stream reconnecting",
+        );
+        $("live").classList.toggle("warn", x.status.stream !== "connected");
+        set("subtitle", sensors.length + " sensors · " + x.days + "-day cache");
+        set("archive", "Archive · " + x.status.archive);
+        set("buffer", x.buffered + " buffered");
+        set("sync", "Import · " + x.status.sync);
+        await load();
+      } catch {
+        set("live", "Cache unreachable");
+        $("live").classList.add("warn");
+      }
+    }
+    $("refresh").onclick = refresh;
+    new ResizeObserver(draw).observe($("graph"));
+    refresh();
+    setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 60000);
+  </script>
+</html>
